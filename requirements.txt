@@ -1,0 +1,5 @@
+# Python dependencies
+customtkinter
+pyinstaller
+
+#- Administrator privileges is asked for fetching all functionalities
