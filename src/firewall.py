@@ -1,10 +1,16 @@
 import sys
 import os
-import ctypes
+import ctypes  # required for admin prompt
 
-# Determine src folder path
-SRC_FOLDER = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, SRC_FOLDER)
+# Fix imports for both Python run and PyInstaller exe
+if getattr(sys, "frozen", False):
+    BASE_DIR = sys._MEIPASS
+    sys.path.insert(0, os.path.join(BASE_DIR, "src"))
+
+else:
+    # Normal Python run
+    PROJECT_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+    sys.path.insert(0, PROJECT_ROOT)
 
 # Import GUI and utility
 try:
@@ -19,6 +25,7 @@ except ImportError as e:
     messagebox.showerror("Import Error", f"Failed to import modules:\n{e}")
     sys.exit(1)
 
+
 def run_as_admin():
     """Restart the script with admin privileges"""
     if sys.version_info >= (3, 5):
@@ -26,6 +33,7 @@ def run_as_admin():
         # Run with admin rights
         ctypes.windll.shell32.ShellExecuteW(None, "runas", sys.executable, params, None, 1)
     sys.exit()  # Exit non-admin instance
+
 
 if __name__ == "__main__":
     if not is_admin():
