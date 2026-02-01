@@ -1,4 +1,4 @@
-# Python cache
+# --- Python Cache ---
 __pycache__/
 *.py[cod]
 *.pyo
@@ -7,23 +7,29 @@ __pycache__/
 *.egg-info/
 *.egg
 
-# Virtual environment
+# --- Virtual Environment ---
 venv/
 env/
+.env
 
-# PyInstaller
+# --- PyInstaller Build Artifacts ---
+# We ignore the output folders, but NOT the .spec file
 dist/
 build/
-*.spec
 
-# IDE/editor
+# --- Automation & Metadata ---
+# We keep version.txt and .spec files for consistent builds
+# But we ignore the local cleanup script if you prefer
+# clean.ps1 
+
+# --- IDE/Editor ---
 .vscode/
 .idea/
 
-# OS files
+# --- OS Specific ---
 .DS_Store
 Thumbs.db
 
-# Logs and user data
+# --- App Specific Data ---
 *.log
 data/blocked_software.json

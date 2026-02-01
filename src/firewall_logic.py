@@ -1,9 +1,10 @@
 import json
 import subprocess
 import hashlib
+import winreg
 from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
-from constants import REPO_DATA_FILE, USER_DATA_FILE, RULE_PREFIX
+from src.constants import REPO_DATA_FILE, USER_DATA_FILE, RULE_PREFIX
 
 # =============================================================================
 # SYSTEM UTILITIES
@@ -12,29 +13,19 @@ from constants import REPO_DATA_FILE, USER_DATA_FILE, RULE_PREFIX
 def run_ps(cmd):
     """
     Executes a PowerShell command silently in the background.
-    
-    Args:
-        cmd (str): The PowerShell command string to execute.
-    Returns:
-        CompletedProcess: The result of the subprocess run.
+    The creationflags ensure no terminal window pops up during execution.
     """
     return subprocess.run(
         ['powershell', '-NoProfile', '-Command', cmd],
         capture_output=True, 
         text=True,
-        # CREATE_NO_WINDOW prevents terminal pop-ups during firewall updates
         creationflags=subprocess.CREATE_NO_WINDOW
     )
 
 def rule_names(exe_path):
     """
-    Generates consistent and unique firewall rule names for a given file.
-    Uses SHA1 hashing to ensure names are unique even if filenames are identical.
-    
-    Args:
-        exe_path (str): Full path to the executable.
-    Returns:
-        tuple: (OutboundRuleName, InboundRuleName)
+    Generates unique firewall rule names based on the file path hash.
+    Ensures that different apps with the same name don't conflict.
     """
     digest = hashlib.sha1(exe_path.lower().encode()).hexdigest()[:8]
     base = Path(exe_path).name
@@ -46,15 +37,18 @@ def rule_names(exe_path):
 
 def block_exes(exe_list, dry_run=False):
     """
-    Creates Windows Firewall 'Block' rules for both Inbound and Outbound traffic.
-    Uses multi-threading to speed up processing for large folders.
+    Creates Windows Firewall 'Block' rules for Inbound and Outbound traffic.
+    Uses ThreadPoolExecutor to process large directories significantly faster.
     """
     def block_single(exe):
-        out_name, in_name = rule_names(exe)
-        # Escape single quotes for PowerShell compatibility
+        out_name_raw, in_name_raw = rule_names(exe)
+        
+        # Format variables for PowerShell compatibility (escapes single quotes)
+        out_name = out_name_raw.replace("'", "''")
+        in_name = in_name_raw.replace("'", "''")
         exe_ps = exe.replace("'", "''")
         
-        # Build PowerShell commands: check if rule exists, if not, create it
+        # Rules are only created if they do not already exist
         cmds = [
             f"if (-not (Get-NetFirewallRule -DisplayName '{out_name}' -ErrorAction SilentlyContinue)) {{ "
             f"New-NetFirewallRule -DisplayName '{out_name}' -Direction Outbound -Action Block -Program '{exe_ps}' -Profile Any }}",
@@ -68,7 +62,6 @@ def block_exes(exe_list, dry_run=False):
             for c in cmds:
                 run_ps(c)
 
-    # Use 8 concurrent workers to handle rule creation in parallel
     with ThreadPoolExecutor(max_workers=8) as executor:
         executor.map(block_single, exe_list)
 
@@ -89,25 +82,74 @@ def unblock_exes(exe_list, dry_run=False):
             for c in cmds:
                 run_ps(c)
 
-    # Use 8 concurrent workers to handle rule removal in parallel
     with ThreadPoolExecutor(max_workers=8) as executor:
         executor.map(unblock_single, exe_list)
 
 # =============================================================================
-# FILE SYSTEM OPERATIONS
+# FILE SYSTEM & REGISTRY OPERATIONS
 # =============================================================================
 
 def scan_folder(folder):
-    """
-    Recursively searches a directory for all .exe files.
-    
-    Args:
-        folder (str): The root path to begin scanning.
-    Returns:
-        list: A list of absolute paths (strings) to executables.
-    """
+    """Recursively searches a directory for all .exe files."""
     folder = Path(folder)
     return [str(p) for p in folder.rglob('*.exe')]
+
+def get_installed_apps():
+    """
+    Scans Windows Registry hives (HKLM and HKCU) to find 
+    installed software names and installation paths.
+    """
+    apps = []
+    keys = [
+        (winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall"),
+        (winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall"),
+        (winreg.HKEY_CURRENT_USER, r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall"),
+    ]
+    seen = set()
+    for hive, key_path in keys:
+        try:
+            with winreg.OpenKey(hive, key_path) as root:
+                i = 0
+                while True:
+                    try:
+                        subkey_name = winreg.EnumKey(root, i)
+                    except OSError:
+                        break
+                    i += 1
+                    try:
+                        with winreg.OpenKey(root, subkey_name) as sub:
+                            try:
+                                name = winreg.QueryValueEx(sub, "DisplayName")[0]
+                            except Exception:
+                                continue
+                            if not name or name in seen:
+                                continue
+                            seen.add(name)
+                            
+                            # Attempt to retrieve installation folder and icon
+                            try:
+                                loc = winreg.QueryValueEx(sub, "InstallLocation")[0]
+                                if not loc.strip(): loc = None
+                            except: loc = None
+                            try:
+                                icon = winreg.QueryValueEx(sub, "DisplayIcon")[0]
+                                if isinstance(icon, str): icon = icon.strip()
+                                else: icon = None
+                            except: icon = None
+                            
+                            if not loc and not icon:
+                                continue
+                                
+                            apps.append({
+                                "name": name,
+                                "install_location": loc,
+                                "display_icon": icon
+                            })
+                    except: continue
+        except: continue
+        
+    apps.sort(key=lambda x: x["name"].lower())
+    return apps
 
 # =============================================================================
 # DATA PERSISTENCE (JSON STORAGE)
@@ -115,12 +157,11 @@ def scan_folder(folder):
 
 def load_data():
     """
-    Synchronizes data from the local repository and the system AppData folder.
-    User-specific AppData takes precedence over project-level defaults.
+    Loads blocked software metadata, prioritizing the User AppData 
+    folder over the repository defaults.
     """
     data = {}
 
-    # 1. Load project-level JSON first (Default/Template data)
     if REPO_DATA_FILE.exists():
         try:
             with open(REPO_DATA_FILE, "r") as f:
@@ -128,7 +169,6 @@ def load_data():
         except Exception as e:
             print(f"[WARN] Failed to read repo JSON: {e}")
 
-    # 2. Load AppData JSON (User's specific blocked software)
     if USER_DATA_FILE.exists():
         try:
             with open(USER_DATA_FILE, "r") as f:
@@ -139,22 +179,16 @@ def load_data():
     return data
 
 def save_data(data):
-    """
-    Saves the current blocked list to both the local repo and AppData.
-    Ensures redundancy so settings aren't lost if the app is updated.
-    """
-    # Create directories if they don't exist
+    """Saves the current blocked list to both Local Repo and AppData for redundancy."""
     REPO_DATA_FILE.parent.mkdir(parents=True, exist_ok=True)
     USER_DATA_FILE.parent.mkdir(parents=True, exist_ok=True)
 
-    # Write to local repository file
     try:
         with open(REPO_DATA_FILE, "w") as f:
             json.dump(data, f, indent=2)
     except Exception as e:
         print(f"[ERROR] Failed to save repo JSON: {e}")
 
-    # Write to Windows AppData (Primary user storage)
     try:
         with open(USER_DATA_FILE, "w") as f:
             json.dump(data, f, indent=2)
@@ -162,7 +196,7 @@ def save_data(data):
         print(f"[ERROR] Failed to save AppData JSON: {e}")
 
 def delete_entry(folder_path):
-    """Simple, direct deletion."""
+    """Removes a specific software folder entry from the stored data."""
     data = load_data()
     if folder_path in data:
         del data[folder_path]
