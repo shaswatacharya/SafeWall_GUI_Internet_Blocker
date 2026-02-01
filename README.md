@@ -1,18 +1,17 @@
-# 🧱 SafeWall – Smart Windows Firewall Controller
+# 🧱 SafeWall – Smart Windows Firewall Controller - *v1.5*
 
-**SafeWall** is a **modern, GUI-based Windows Firewall management tool** built using Python and Tkinter.  
-It allows you to **block or unblock applications from accessing the internet** with a single click, all from a clean and intuitive interface.
+**SafeWall** is a high-performance Windows Firewall utility designed for streamlined network security. Built with a modular **Python/CustomTkinter** architecture, it provides an intuitive, one-click interface to manage application-level internet access.
 
 ---
 
 ## 📦 Features
 
-- ✅ One-click **Block/Unblock** for EXE files  
-- 🔍 Automatic detection of currently active rules  
-- 🎨 Clean, minimal, and user-friendly interface with Custom font
-- ⚙️ Built using **Python (Tkinter)**  
-- 🚀 Packaged as a standalone **.exe** using PyInstaller
-- 🟢 Integrated search and filtering for installed apps  
+- ✅ One-click **Block/Unblock** for EXE files or folders.
+- 🔍 **Real-time Detection** of currently active rules.  
+- 🎨 **Modern Dark UI** built with CustomTkinter and custom "Clash" typography.
+- ⚙️ **Automated Logic**: Intelligent handling of both Inbound and Outbound rules. 
+- 🚀 **Standalone EXE**: No Python installation required for end-users.
+- 🟢 **Integrated search** and filtering for installed apps  
 
 ---
 
@@ -23,13 +22,7 @@ SafeWall_GUI_Internet_Blocker/
 │
 ├── assets/                # Icons, images, fonts, screenshots
 │   ├── screenshots/
-│   │   ├── ui_preview.png
-│   │   ├── blocking.png
-│   │   ├── blocked.png
-│   │   ├── unblocking.png
-│   │   └── unblocked.png
-│   │
-│   ├── default_icon.png #Icon for Selected Installed Apps
+│   ├── default_icon.png   #Icon for Selected Installed Apps
 │   └── icon.ico  #App icon
 │
 ├── data/
@@ -39,7 +32,8 @@ SafeWall_GUI_Internet_Blocker/
 │
 │
 ├── docs/          # Documentation and usage screenshots
-│   └── usage_screenshots.md   # Detailed visual guide
+│   ├── usage_screenshots.md   # Detailed visual guide
+    └── setup_instructions.md  # Setup guide for developers
 │
 │
 ├── fonts/          #custom font folder
@@ -48,10 +42,10 @@ SafeWall_GUI_Internet_Blocker/
 ├── src/                   # All source code
 │   ├── __pycache__        #Cache folder,faster loading
 │   ├── __init__.py
+│   ├── constants.py
+│   ├── firewall_logic.py
 │   ├── firewall.py        # Main entry point
 │   ├── gui_components.py
-│   ├── firewall_logic.py
-│   ├── constants.py
 │   ├── logger.py
 │   └── utils.py
 │
@@ -59,68 +53,113 @@ SafeWall_GUI_Internet_Blocker/
 │   ├── test_firewall.py     #testing modules and features
 │
 │
+├── .gitignore               
+├── clean.ps1              # Automate Build clean
+├── create.ps1             # Automate Build create
 ├── LICENSE                # LICENSE info
-├── version.txt            # Version info
+├── README.md              # Main project documentation
 ├── requirements.txt       # Libraries info
-├── setup_instructions.md  # Setup guide for developers
-└── README.md              # Main project documentation
+├── SafeWall_GUI_Internet_Blocker.spec  #Executable Specs
+└── version.txt            # Version Update Info
 ```
 
 ---
 
 ## 💾 EXE Version (For Regular Users)
 
-If you don’t want to deal with source code setup:
-- Go to the [**Releases**](https://github.com/shaswatacharya/SafeWall_GUI_Internet_Blocker/releases) section on GitHub.  
-- Download the **Safe Wall.exe** file.  
-- Double-click to launch. No Python installation required.
+If you prefer a ready-to-use version without setting up Python:
+
+1. **Download**: Get the latest **SafeWall.zip** from [**Releases**](https://github.com/shaswatacharya/SafeWall_GUI_Internet_Blocker/releases).
+2. **Extract**: Unzip the folder to your preferred location.
+3. **Launch**: Double-click `SafeWall.exe` and click **"Yes"** when the Administrator prompt appears.
+
 ---
 
 ## ⚙️ Setup (For Developers)
 
-If you want to run SafeWall from the source code, follow these steps:
+Follow these steps to run or build SafeWall from the source:
 
-### 1. Clone or Download the Repository
+### 1. Environment Setup
 ```bash
+# Clone the repository
 git clone https://github.com/shaswatacharya/SafeWall_GUI_Internet_Blocker.git
 ```
-
-### 2. Install Required Packages
+- Install dependencies
 ```bash
 pip install -r requirements.txt
 ```
 
-### 3. Run the Application
+### 2. Developer Scripts
+- Run Application: Launch directly from source.
+
 ```bash
 python src/firewall.py
 ```
+- Build Executable: Automatically generate a standalone .exe in the dist/ folder.
 
-> 💡 Tip: You can modify any UI or logic file to customize the app behavior.
+```bash
+./create.ps1
+```
+- Clean Workspace: Instantly wipe build caches and temporary files.
+
+```bash
+./clean.ps1
+```
+
+> 💡 Tip: Use a virtual environment (`venv`) to isolate dependencies and prevent library conflicts with other projects.
 
 ---
 
 ## 🪄 Built With
 
 - **Python 3.12+**
-- **Tkinter, CustomTkinter (GUI Framework)**
-- **PyInstaller** for building the `.exe`
-- **Windows Firewall (netsh)** commands for backend
+- **CustomTkinter (GUI Framework)**
+- **PowerShell (NetSecurity)** High-level Windows Firewall `API`.
+- **ThreadPoolExecutor** Parallel processing for rule management.
 
 
 ## 🧩 Requirements
 
 - Windows 10 or later  
 - Python ≥ 3.10  
-- Administrator privileges (needed for firewall changes)  
-- Modules:  
-```bash
-pip install -r requirements.txt
-```
+- Administrator privileges (needed for firewall changes)   
+
 ---
 
-## 📸 Screenshots
+## 📖 Documentation & Guides
 
-See [Usage Screenshots](/docs/usage_screenshots.md) for a full preview of app functions.
+- Visuals: [Usage Screenshots](/docs/usage_screenshots.md)
+- Setup_Guide: [Setup Instructions](/docs/setup_instructions.md)
+
+---
+
+## 📜 Version History
+
+<details>
+<summary>🖥️ <code>Click to open Developer Change Log</code></summary>
+
+```diff
+============================================================
+[ v1.5 - REFACTOR & OPTIMIZATION ] - 2026-02-01
+============================================================
++ STRUCTURE: Modularized /src (logic, gui, utils, constants)
++ ENGINE:    Added ThreadPoolExecutor for parallel rule processing
++ SETUP:     Created requirements.txt & venv setup instructions
++ BUILD:     Updated create.ps1 for modular architecture
++ STABILITY: Fixed "import times" typo and removed dull imports
++ GIFT:      Added a Easter egg
+
+============================================================
+[ v1.0 - INITIAL RELEASE ] - 2025-10-16
+============================================================
++ CORE:      Baseline Windows Firewall (netsh) integration
++ UI:        CustomTkinter Dark Theme & "Clash" font
++ FEATURES:  Installed apps scanner & manual folder selection
++ BUILD:     Standalone EXE packaging via PyInstaller
+============================================================
+
+```
+</details>
 
 ---
 
@@ -139,4 +178,8 @@ You are free to modify and distribute with proper credit.
 
 ---
 
-### ⭐ If you found SafeWall useful, don’t forget to star the repository!
+<!--Footer--> 
+<p align="center">
+  🧱 <b>Enjoying SafeWall?</b> Give it a ⭐ to show your support!
+  <img src="https://capsule-render.vercel.app/api?type=waving&color=gradient&height=60&section=footer"/>
+</p>

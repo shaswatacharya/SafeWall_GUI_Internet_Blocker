@@ -2,13 +2,13 @@ import os
 import sys
 import threading
 import time
-import random
 import webbrowser
 import ctypes
 import tkinter as tk
 from tkinter import filedialog, messagebox, font as tkfont
 import customtkinter as ctk
-from src.firewall_logic import scan_folder, block_exes, unblock_exes, load_data, save_data, delete_entry
+from src.firewall_logic import scan_folder, block_exes, unblock_exes, load_data, save_data, delete_entry, get_installed_apps
+from src.utils import try_load_image, run_vibration_party
 from src import constants
 
 # ---------------------------
@@ -60,68 +60,6 @@ def try_load_font(font_path):
         
 CUSTOM_FONT_FAMILY = try_load_font(FONT_PATH)
 
-def get_installed_apps():
-    """Scans Windows Registry to find installed software and their paths."""
-    import winreg
-    apps = []
-    keys = [
-        (winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall"),
-        (winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall"),
-        (winreg.HKEY_CURRENT_USER, r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall"),
-    ]
-    seen = set()
-    for hive, key_path in keys:
-        try:
-            with winreg.OpenKey(hive, key_path) as root:
-                i = 0
-                while True:
-                    try:
-                        subkey_name = winreg.EnumKey(root, i)
-                    except OSError:
-                        break
-                    i += 1
-                    try:
-                        with winreg.OpenKey(root, subkey_name) as sub:
-                            try:
-                                name = winreg.QueryValueEx(sub, "DisplayName")[0]
-                            except Exception:
-                                continue
-                            if not name or name in seen:
-                                continue
-                            seen.add(name)
-                            try:
-                                loc = winreg.QueryValueEx(sub, "InstallLocation")[0]
-                                if not loc.strip(): loc = None
-                            except: loc = None
-                            try:
-                                icon = winreg.QueryValueEx(sub, "DisplayIcon")[0]
-                                if isinstance(icon, str): icon = icon.strip()
-                                else: icon = None
-                            except: icon = None
-                            if not loc and not icon:
-                                continue
-                            apps.append({
-                                "name": name,
-                                "install_location": loc,
-                                "display_icon": icon
-                            })
-                    except: continue
-        except: continue
-    apps.sort(key=lambda x: x["name"].lower())
-    return apps
-
-def try_load_image(path, size=(32, 32)):
-    """Loads an image for the app list icons, handling formatting and missing files."""
-    if not path: return None
-    path = path.strip().strip('"')
-    if "," in path and not path.lower().endswith((".png", ".gif", ".ico")):
-        path = path.split(",")[0]
-    if not os.path.exists(path): return None
-    try:
-        return tk.PhotoImage(file=path)
-    except:
-        return None
-
 
 # ---------------------------
 # MAIN GUI CLASS
@@ -148,13 +86,14 @@ class BlockerGUI(ctk.CTk):
         self._last_scanned = None
         self.processing_path = None
         self.dry_run_var = ctk.BooleanVar(value=False)
-        self.installed_apps = None
+        raw_apps = get_installed_apps() 
+        self.installed_apps = raw_apps
         self.app_icon_cache = {}
 
         # Sssshhhhh... its a secret ;)
         self.egg_clicks = 0
         self.party_mode_active = False
-        self.egg_timer = None # reset countdown .. 
+        self.egg_timer = None 
 
         # Build UI and load initial status
         self._create_widgets()
@@ -165,13 +104,12 @@ class BlockerGUI(ctk.CTk):
             self,
             text="© 2026 Shaswat",
             font=ctk.CTkFont(family=CUSTOM_FONT_FAMILY, size=11, weight="normal"),
-            text_color="#555555",
+            text_color="#ACABAB",
             fg_color=None
         )
-        footer_label.place(relx=0.5, rely=1.0, anchor="s", y=-5)
+        footer_label.place(relx=0.5, rely=1.0, anchor="s", y=4)
 
-
-    # --- EASTER EGG LOGIC FUNCTIONS (Nested inside __init__) ---
+        # --- EASTER EGG LOGIC FUNCTIONS ---
         def reset_egg():
             if not self.party_mode_active:
                 self.egg_clicks = 0
@@ -184,30 +122,12 @@ class BlockerGUI(ctk.CTk):
             self.egg_timer = None
             footer_label.configure(text="© 2026 Shaswat", text_color="#555555")
 
-        def start_vibration_party():
-            orig_x = self.winfo_x()
-            orig_y = self.winfo_y()
-            
-            def vibrate(frames_left):
-                if frames_left <= 0:
-                    self.geometry(f"+{orig_x}+{orig_y}")
-                    self.after(3000, stop_party)
-                    return
-
-                dx = random.randint(-15, 15)
-                dy = random.randint(-15, 15)
-                self.geometry(f"+{orig_x + dx}+{orig_y + dy}")
-                self.after(20, lambda: vibrate(frames_left - 1))
-
-            vibrate(60)
-
         def trigger_egg(event):
             if self.party_mode_active: 
                 return 
             
-            if self.egg_timer:
+            if self.egg_timer: 
                 self.after_cancel(self.egg_timer)
-                self.egg_timer = None
             
             self.egg_clicks += 1
             
@@ -219,7 +139,8 @@ class BlockerGUI(ctk.CTk):
             else:
                 self.party_mode_active = True
                 footer_label.configure(text="HURRAY!! 🎉", text_color="#00ff00")
-                start_vibration_party()
+                run_vibration_party(self) # Calling from utils.py
+                self.after(3000, stop_party)
 
         # --- BINDINGS ---
         footer_label.bind("<Button-1>", trigger_egg)
@@ -355,7 +276,6 @@ class BlockerGUI(ctk.CTk):
         self.add_tooltip(self.clear_all_btn, "Danger: This will unblock everything and clear your history.")
 
         # 2. Optimized Refresh Button
-        # 2. Bold, Solid Refresh Button
         self.refresh_btn = ctk.CTkButton(
             self.refresh_container,
             text="RE-SYNC",            # Using text + icon for a "pro" look
@@ -385,7 +305,7 @@ class BlockerGUI(ctk.CTk):
 
         # Scrollable list
         self.list_frame = ctk.CTkScrollableFrame(self, width=760, height=340) # Slightly reduced height for search bar
-        self.list_frame.pack(padx=20, pady=(0, 10))
+        self.list_frame.pack(padx=20, pady=(10, 24), expand=True, fill="both")
 
     # --- Event Handlers ---
     def on_o_button_click(self):
@@ -924,6 +844,8 @@ class BlockerGUI(ctk.CTk):
             text_color="#60a5fa"
         ))
     
+    
+
 # ---------------------------
 # MAIN ENTRY POINT
 # ---------------------------
